@@ -14,28 +14,30 @@ import AppKit
 /// leaf green and rust appears nowhere in this window.
 enum STheme {
     /// Willow leaf — the app accent. Green, so that rust stays reserved.
-    static let accent = Osier.mark
-    static let accentSoft = Osier.markWash
+    static var accent: Color { Osier.mark }
+    static var accentSoft: Color { Osier.markWash }
+    /// Control tint (switches, prominent buttons). Equals `accent` in Willow.
+    static var accentFill: Color { Osier.accentFill }
 
-    static let windowBg  = Osier.surface
-    static let sidebarBg = Osier.surfaceSunken
-    static let border    = Osier.hairlineSoft
-    static let cardBg    = Osier.surfaceRaised
-    static let inputBg   = Osier.surfaceSunken
-    static let controlBg = Osier.surfaceRaised
-    static let controlBorder = Osier.hairline
+    static var windowBg:  Color { Osier.surface }
+    static var sidebarBg: Color { Osier.sidebarBackground }
+    static var border:    Color { Osier.hairlineSoft }
+    static var cardBg:    Color { Osier.surfaceRaised }
+    static var inputBg:   Color { Osier.surfaceSunken }
+    static var controlBg: Color { Osier.surfaceRaised }
+    static var controlBorder: Color { Osier.hairline }
 
-    static let text      = Osier.ink
-    static let textBright = Osier.inkBright
-    static let hint      = Osier.inkFaint
-    static let sectionTitle = Osier.inkFaint
-    static let sidebarItem = Osier.inkSoft
+    static var text:      Color { Osier.ink }
+    static var textBright: Color { Osier.inkBright }
+    static var hint:      Color { Osier.inkFaint }
+    static var sectionTitle: Color { Osier.sectionTitle }
+    static var sidebarItem: Color { Osier.sidebarInk }
 
-    static let warn      = Osier.caution
-    static let warnBg    = Osier.cautionWash
-    static let warnBorder = Osier.cautionBorder
-    static let ok        = Osier.success
-    static let okBg      = Osier.successWash
+    static var warn:      Color { Osier.caution }
+    static var warnBg:    Color { Osier.cautionWash }
+    static var warnBorder: Color { Osier.cautionBorder }
+    static var ok:        Color { Osier.success }
+    static var okBg:      Color { Osier.successWash }
 }
 
 // MARK: - Reusable pieces
@@ -51,7 +53,7 @@ struct SSectionHeader: View {
                 .tracking(0.8)
                 .textCase(.uppercase)
                 .foregroundColor(STheme.sectionTitle)
-            Rectangle().fill(STheme.border).frame(height: 1)
+            Rectangle().fill(Osier.sectionRule).frame(height: 1)
         }
     }
 }
@@ -120,7 +122,7 @@ struct SToggle: View {
     var disabled = false
     var body: some View {
         Toggle("", isOn: $isOn)
-            .toggleStyle(SwitchToggleStyle(tint: STheme.accent))
+            .toggleStyle(SwitchToggleStyle(tint: STheme.accentFill))
             .labelsHidden()
             .controlSize(.small)
             .disabled(disabled)
@@ -139,13 +141,14 @@ struct SPane<Content: View>: View {
             HStack {
                 Text(title)
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(STheme.textBright)
+                    .foregroundColor(Osier.headerInk)
                 Spacer()
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 11)).foregroundColor(STheme.hint)
+                    Text(subtitle).font(.system(size: 11)).foregroundColor(Osier.headerInkSoft)
                 }
             }
-            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 4)
+            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, Osier.headerBandBottomPadding)
+            .background(Osier.headerBand)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) { content() }
                     .padding(.horizontal, 24).padding(.vertical, 14)
@@ -163,6 +166,53 @@ struct SSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             SSectionHeader(title)
             content()
+        }
+    }
+}
+
+// MARK: - Window chrome
+
+/// Paints the Settings window's title bar in the skin's block colour when the skin has one
+/// (Cardinal & Gold: the title bar joins the cardinal sidebar and pane header), and puts the
+/// window back exactly as it was when the skin doesn't (Willow never touches the window).
+struct SkinWindowChrome: NSViewRepresentable {
+    /// Only here so a skin change re-runs `updateNSView`.
+    let skinID: String
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { [weak view] in
+            guard let window = view?.window else { return }
+            SkinWindowChrome.apply(to: window)
+        }
+    }
+
+    private struct Saved {
+        let transparent: Bool
+        let titleVisibility: NSWindow.TitleVisibility
+        let background: NSColor
+    }
+
+    @MainActor private static var saved: [ObjectIdentifier: Saved] = [:]
+
+    @MainActor static func apply(to window: NSWindow) {
+        let key = ObjectIdentifier(window)
+        if let color = Osier.chromeBackgroundNS {
+            if saved[key] == nil {
+                saved[key] = Saved(transparent: window.titlebarAppearsTransparent,
+                                   titleVisibility: window.titleVisibility,
+                                   background: window.backgroundColor)
+            }
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.backgroundColor = color
+            OsierSkin.log.info("settings title bar painted for skin \(OsierSkin.current.rawValue, privacy: .public)")
+        } else if let s = saved.removeValue(forKey: key) {
+            window.titlebarAppearsTransparent = s.transparent
+            window.titleVisibility = s.titleVisibility
+            window.backgroundColor = s.background
+            OsierSkin.log.info("settings title bar restored to system default")
         }
     }
 }

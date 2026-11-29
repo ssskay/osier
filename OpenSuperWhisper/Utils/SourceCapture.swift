@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import os
 
 /// Best-effort capture of "where" a dictation happened, beyond the app name: the
 /// focused window's title (Accessibility) and, for supported browsers, the active
@@ -44,12 +45,42 @@ enum SourceCapture {
     /// Active-tab URL for a known browser bundle id, or nil (not a browser, no
     /// window, or automation permission denied). Synchronous — call on the main
     /// thread (NSAppleScript requirement).
+    ///
+    /// Bounded to `appleEventTimeoutSeconds`: without it AppleScript waits up to
+    /// 120 s for a busy or wedged browser, and since this runs on the main thread at
+    /// record-start, the hotkey froze for two minutes (2026-11-22, Chrome).
+    static let appleEventTimeoutSeconds = 1
+    private static let log = Logger(subsystem: "fr.my-monkey.opensuperwhisper", category: "source")
+
+    /// After a timeout, skip that browser for this long so a wedged browser costs one
+    /// 1 s stall, not one per hotkey press.
+    static let timeoutBackoff: TimeInterval = 60
+    private static var skipUntil: [String: Date] = [:]
+
     static func browserURL(bundleID: String) -> String? {
-        guard let source = browserScripts[bundleID],
-              let script = NSAppleScript(source: source) else { return nil }
+        guard let body = browserScripts[bundleID] else { return nil }
+        if let until = skipUntil[bundleID], until > Date() {
+            log.debug("browserURL \(bundleID, privacy: .public) skipped (timed out recently)")
+            return nil
+        }
+        let source = "with timeout of \(appleEventTimeoutSeconds) seconds\n\(body)\nend timeout"
+        guard let script = NSAppleScript(source: source) else { return nil }
+        let started = Date()
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
-        guard error == nil else { return nil }
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
+        if let error {
+            let code = error[NSAppleScript.errorNumber] as? Int ?? 0
+            // -1712 = Apple event timed out; -1743 = automation permission denied.
+            log.error("browserURL \(bundleID, privacy: .public) failed code=\(code) after \(ms)ms")
+            if code == -1712 {
+                skipUntil[bundleID] = Date().addingTimeInterval(timeoutBackoff)
+            }
+            return nil
+        }
+        if ms > 300 {
+            log.notice("browserURL \(bundleID, privacy: .public) slow: \(ms)ms")
+        }
         let url = result.stringValue
         return (url?.isEmpty == false) ? url : nil
     }

@@ -1201,6 +1201,9 @@ struct SettingsView: View {
     @State private var appLanguage = LanguageManager.selected
     @State private var langNeedsRelaunch = false
     @State private var cancelKey = "none"
+    /// The colour skin (see `OsierSkin`). Read here so a change re-identifies the window's
+    /// content below and every token repaints from the new skin without a relaunch.
+    @AppStorage(OsierSkin.defaultsKey) private var skinID = OsierSkin.willow.rawValue
 
     /// Curated cancel-recording keys (the recorder can't capture Esc / single special keys).
     /// "None" is the default: cancelling a recording is rare, and a bare Esc binding steals
@@ -1341,20 +1344,20 @@ struct SettingsView: View {
                 Image(systemName: tab.icon)
                     .font(.system(size: compact ? 11 : 12, weight: .medium))
                     .frame(width: 18, alignment: .center)
-                    .foregroundColor(selectedTab == tab ? STheme.accent : STheme.hint)
+                    .foregroundColor(selectedTab == tab ? Osier.sidebarSelectedInk : Osier.sidebarIcon)
                 Text(tab.title)
                     .font(.system(size: compact ? 12 : 13, weight: .medium))
                 Spacer(minLength: 0)
                 if tab == .updates && availableUpdateTag != nil {
-                    Circle().fill(STheme.accent).frame(width: 6, height: 6)
+                    Circle().fill(selectedTab == tab ? Osier.sidebarSelectedInk : Osier.sidebarBadge).frame(width: 6, height: 6)
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, compact ? 5 : 7)
-            .foregroundStyle(selectedTab == tab ? STheme.accent : STheme.sidebarItem)
+            .foregroundStyle(selectedTab == tab ? Osier.sidebarSelectedInk : STheme.sidebarItem)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selectedTab == tab ? STheme.accentSoft : Color.clear)
+                    .fill(selectedTab == tab ? Osier.sidebarSelection : Color.clear)
             )
             .contentShape(Rectangle())
         }
@@ -1402,7 +1405,7 @@ struct SettingsView: View {
                 }
                 Spacer(minLength: 0)
 
-                Rectangle().fill(STheme.border).frame(height: 1).padding(.vertical, 8)
+                Rectangle().fill(Osier.sidebarHairline).frame(height: 1).padding(.vertical, 8)
                 ForEach(SettingsTab.footer.filter(matchesSearch)) { tab in
                     sidebarRow(tab, compact: true)
                 }
@@ -1416,7 +1419,7 @@ struct SettingsView: View {
                             Text("v\(UpdateChecker.currentVersion)")
                                 .font(.system(size: 10.5, design: .monospaced))
                         }
-                        .foregroundColor(STheme.hint.opacity(0.8))
+                        .foregroundColor(Osier.sidebarFooterInk)
                         .contentShape(Rectangle())
                     }
                     .help("GitHub")
@@ -1424,7 +1427,7 @@ struct SettingsView: View {
                     Link(destination: URL(string: "https://github.com/ssskay/osier")!) {
                         Image(systemName: "star")
                             .font(.system(size: 10))
-                            .foregroundColor(STheme.hint.opacity(0.8))
+                            .foregroundColor(Osier.sidebarFooterInk)
                     }
                     .help("Star us on GitHub")
                 }
@@ -1457,9 +1460,21 @@ struct SettingsView: View {
                     }
                 }
         }
-        .tint(STheme.accent)
+        .id(skinID)
+        .background(SkinWindowChrome(skinID: skinID))
+        .onChange(of: skinID) { oldValue, newValue in
+            OsierSkin.didChange(from: oldValue, to: newValue)
+        }
+        .tint(STheme.accentFill)
         .frame(minWidth: 720, idealWidth: 780, minHeight: 540, idealHeight: 600)
         .onAppear {
+            #if DEBUG
+            // Screenshot hook (Debug builds only) — see ContentView.
+            if let raw = UserDefaults.standard.string(forKey: "debugOpenSettingsTab"),
+               let tab = SettingsTab(rawValue: raw) {
+                selectedTab = tab
+            }
+            #endif
             previousModelURL = viewModel.selectedModelURL
             launchAtLogin.refresh()
             if viewModel.selectedEngine == "fluidaudio" {
@@ -1530,7 +1545,7 @@ struct SettingsView: View {
                 if viewModel.downloadProgress > 0 {
                     ProgressView(value: viewModel.downloadProgress)
                         .progressViewStyle(LinearProgressViewStyle())
-                        .tint(STheme.accent)
+                        .tint(STheme.accentFill)
                 } else {
                     ProgressView().controlSize(.small)
                 }
@@ -2035,6 +2050,19 @@ struct SettingsView: View {
     /// App / Decoding / Model parameters / Post-record hook / Debug, in the Atelier style.
     private var advancedSettings: some View {
         SPane(title: "Advanced") {
+            SSection(title: "Appearance") {
+                SRow(title: "Skin", hint: "The colours used across Osier.") {
+                    Picker("", selection: $skinID) {
+                        ForEach(OsierSkin.allCases) { skin in
+                            Text(skin.displayName).tag(skin.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 150)
+                    .labelsHidden()
+                }
+            }
+
             SSection(title: "App") {
                 SRow(title: "App language", hint: "Relaunch to apply.") {
                     Picker("", selection: $appLanguage) {
@@ -2333,7 +2361,7 @@ struct SettingsView: View {
                             Slider(value: $viewModel.reduceVolumeLevel, in: 0...0.5)
                                 .controlSize(.small)
                                 .frame(width: 150)
-                                .tint(STheme.accent)
+                                .tint(STheme.accentFill)
                             Text("\(Int(viewModel.reduceVolumeLevel * 100))%")
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundColor(STheme.hint)

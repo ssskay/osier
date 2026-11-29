@@ -408,6 +408,8 @@ class ContentViewModel: ObservableObject {
 struct ContentView: View {
     @StateObject private var viewModel = ContentViewModel()
     @StateObject private var permissionsManager = PermissionsManager()
+    /// The colour skin. A change re-identifies the content so it repaints from the new skin.
+    @AppStorage(OsierSkin.defaultsKey) private var skinID = OsierSkin.willow.rawValue
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openWindow) private var openSettingsWindow
     @State private var searchText = ""
@@ -491,6 +493,9 @@ struct ContentView: View {
                     )
                     .cornerRadius(20)
                     .padding([.horizontal, .top])
+                    // Header band: the search strip is a solid block in skins that have one.
+                    .padding(.bottom, Osier.mainBandBottomPadding)
+                    .background(Osier.headerBand)
 
                     // Lifetime stats (Willow homage, minus the streak). Hidden until there's
                     // at least one completed dictation and while searching.
@@ -711,12 +716,12 @@ struct ContentView: View {
                                     }) {
                                         Image(systemName: "trash")
                                             .font(.title3)
-                                            .foregroundColor(Osier.inkSoft)
+                                            .foregroundColor(Osier.buttonInk)
                                             .frame(width: 32, height: 32)
-                                            .background(ThemePalette.panelSurface(colorScheme))
+                                            .background(Osier.buttonFill)
                                             .overlay(
                                                 RoundedRectangle(cornerRadius: 8)
-                                                    .stroke(ThemePalette.panelBorder(colorScheme), lineWidth: 1)
+                                                    .stroke(Osier.buttonBorder, lineWidth: 1)
                                             )
                                             .cornerRadius(8)
                                     }
@@ -742,12 +747,12 @@ struct ContentView: View {
                                 }) {
                                     Image(systemName: "gear")
                                         .font(.title3)
-                                        .foregroundColor(Osier.inkSoft)
+                                        .foregroundColor(Osier.buttonInk)
                                         .frame(width: 32, height: 32)
-                                        .background(ThemePalette.panelSurface(colorScheme))
+                                        .background(Osier.buttonFill)
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 8)
-                                                .stroke(ThemePalette.panelBorder(colorScheme), lineWidth: 1)
+                                                .stroke(Osier.buttonBorder, lineWidth: 1)
                                         )
                                         .cornerRadius(8)
                                 }
@@ -760,6 +765,7 @@ struct ContentView: View {
                 }
             }
         }
+        .id(skinID)
         .frame(minWidth: 400, idealWidth: 400)
         .background(ThemePalette.windowBackground(colorScheme))
         .onAppear {
@@ -813,6 +819,28 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { _ in
             openSettingsWindow(id: "settings")
         }
+        #if DEBUG
+        // Screenshot hook (Debug builds only): launching with
+        // `--args -debugOpenSettingsTab <tab>` opens Settings on that tab.
+        .task {
+            // `--args -debugAppearance dark|light` forces the app's appearance for screenshots.
+            switch UserDefaults.standard.string(forKey: "debugAppearance") {
+            case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+            case "light": NSApp.appearance = NSAppearance(named: .aqua)
+            default: break
+            }
+            if UserDefaults.standard.string(forKey: "debugOpenSettingsTab") != nil {
+                try? await Task.sleep(for: .seconds(1))
+                openSettingsWindow(id: "settings")
+            }
+            // `--args -debugShowIndicatorRecording YES` shows the pill in its recording state
+            // without starting the microphone, so the recording colour can be captured.
+            if UserDefaults.standard.bool(forKey: "debugShowIndicatorRecording") {
+                try? await Task.sleep(for: .seconds(1))
+                IndicatorWindowManager.shared.show().state = .recording
+            }
+        }
+        #endif
         .onChange(of: viewModel.shouldClearSearch) { _, shouldClear in
             if shouldClear {
                 searchText = ""
@@ -1444,12 +1472,12 @@ struct MicrophonePickerIconView: View {
         }) {
             Image(systemName: microphoneService.availableMicrophones.isEmpty ? "mic.slash" : "mic.fill")
                 .font(.title3)
-                .foregroundColor(Osier.inkSoft)
+                .foregroundColor(Osier.buttonInk)
                 .frame(width: 32, height: 32)
-                .background(ThemePalette.panelSurface(colorScheme))
+                .background(Osier.buttonFill)
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .stroke(ThemePalette.panelBorder(colorScheme), lineWidth: 1)
+                        .stroke(Osier.buttonBorder, lineWidth: 1)
                 )
                 .cornerRadius(8)
         }
@@ -1546,8 +1574,8 @@ struct MainRecordButton: View {
                     .stroke(
                         LinearGradient(
                             colors: [
-                                isRecording ? .red.opacity(0.6) : buttonColor.opacity(0.6),
-                                isRecording ? .red.opacity(0.3) : buttonColor.opacity(0.3)
+                                isRecording ? Osier.recording.opacity(0.6) : buttonColor.opacity(0.6),
+                                isRecording ? Osier.recording.opacity(0.3) : buttonColor.opacity(0.3)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -1579,7 +1607,7 @@ enum ThemePalette {
     static func cardBorder(_ scheme: ColorScheme) -> Color { Osier.hairlineSoft }
 
     /// Idle record button. Turns rust only while actually recording — see the gradient below.
-    static func recordButtonBase(_ scheme: ColorScheme) -> Color { Osier.mark }
+    static func recordButtonBase(_ scheme: ColorScheme) -> Color { Osier.recordIdle }
 
     /// Row icons: quiet by default, so the green accent means something when it does appear.
     static func iconAccent(_ scheme: ColorScheme) -> Color { Osier.inkSoft }

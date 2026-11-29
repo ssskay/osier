@@ -62,6 +62,12 @@ enum CustomDictionary {
     /// rescorer's edit-distance check treats them as the same word.
     static let minimumBoostLength = 6
 
+    /// Terms that keep their replacement rule but are never boosted, even though they pass the
+    /// length check. Boosting these pulls ordinary speech into the term. Observed live
+    /// (2026-10-21): with "Momonga" boosted, "manga", "coming", "moment" and "going" all came
+    /// out as "Momonga". Compared case-insensitively.
+    static let boostExcludedTerms: Set<String> = ["momonga"]
+
     /// Whether a term is safe to bias the decoder toward. Long words and multi-word phrases
     /// are distinctive enough that a false match is unlikely; short single words are not.
     /// This gates boosting ONLY — a short term still works as a normal replacement rule
@@ -69,6 +75,7 @@ enum CustomDictionary {
     static func isBoostSafe(_ term: String) -> Bool {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
+        if boostExcludedTerms.contains(trimmed.lowercased()) { return false }
         if trimmed.contains(where: { $0.isWhitespace }) { return true }
         return trimmed.count >= minimumBoostLength
     }

@@ -66,6 +66,8 @@ struct OpenSuperWhisperApp: App {
     }
 
     init() {
+        // Before any window draws, so native controls pick up the skin's accent.
+        OsierSkin.applySystemAccent()
         MainThreadWatchdog.shared.start()
         _ = ShortcutManager.shared
         _ = MicrophoneService.shared
