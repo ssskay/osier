@@ -1,6 +1,6 @@
 <div align="center">
 
-# Osier
+# Osier: dictation app for Mac
 
 **Notch-native dictation for macOS. Tap Fn+Control, speak, tap again — your words land where you're typing.**
 
@@ -12,6 +12,15 @@
 
 <!-- sarakay.me/downloads -->
 **[⬇ Download for Mac (Apple Silicon)](https://sarakay.me/get/osier/mac-arm64)** · [all formats & checksums](https://sarakay.me/downloads.html#osier)
+
+Osier is a free, open-source speech-to-text app for macOS 14 or later. It types what you say into whichever app you are using, and it can run Whisper, Parakeet or SenseVoice on your Mac so your audio stays there.
+
+## Use this when
+
+- You want to dictate into any Mac app: email, chat, documents or a code editor.
+- You want speech to text that runs on your own Mac, with no account.
+- You want to turn audio files into text by dragging them onto an app.
+- You dictate in more than one language. Whisper covers about 99.
 
 ## Credits — this is a hard fork
 
