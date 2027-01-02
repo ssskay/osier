@@ -117,9 +117,13 @@ final class MainThreadWatchdog {
     }
 
     private func check() {
-        let now = DispatchTime.now().uptimeNanoseconds
         lock.lock()
-        let gapNs = now &- lastBeatNs
+        // Read the clock INSIDE the lock, and never let the gap go negative: if the heartbeat
+        // stamped lastBeatNs between an outside-the-lock `now` and this read, `now &- lastBeatNs`
+        // wrapped to ~1.8e19ns and every tick logged a bogus "stalled ≥18446744073s" fault.
+        // Showed up constantly on the M5 Mac (Dec 2026).
+        let now = DispatchTime.now().uptimeNanoseconds
+        let gapNs = now > lastBeatNs ? now - lastBeatNs : 0
         let shouldReport = gapNs >= stallThresholdNs && !reported
         if shouldReport { reported = true }
         lock.unlock()
