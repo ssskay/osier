@@ -37,7 +37,21 @@ for m in d['manifests']:
 for t in order:
     if t in cand: print(cand[t]); break
 ")"
-[ -n "$PLATFORM_DIGEST" ] || { echo "no x86_64 macOS libomp bottle found for $VER"; exit 1; }
+if [ -z "$PLATFORM_DIGEST" ]; then
+  # Homebrew stopped shipping x86_64 macOS bottles for newer libomp. Keep the x86_64 slice from
+  # the last universal build and pair it with the current local arm64 one.
+  if [ -f "$OUT" ] && lipo -info "$OUT" | grep -q x86_64; then
+    echo "no x86_64 bottle for libomp $VER - reusing the x86_64 slice from the existing $OUT"
+    tdir="$(mktemp -d)"
+    lipo "$OUT" -thin x86_64 -output "$tdir/x86.dylib"
+    rm -f "$OUT"
+    lipo -create "$ARM_OMP" "$tdir/x86.dylib" -output "$OUT"
+    rm -rf "$tdir"
+    echo "libomp universal -> $OUT ($(lipo -info "$OUT" | sed 's/.*: //'), arm64 from $VER)"
+    exit 0
+  fi
+  echo "no x86_64 macOS libomp bottle found for $VER"; exit 1
+fi
 
 # 2. platform manifest → blob (bottle tar.gz) layer digest
 LAYER="$(api -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
